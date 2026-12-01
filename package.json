@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "vite": "^7.1.7"
+    "vite": "^8.4.0"
   },
   "dependencies": {
     "@hotwired/stimulus": "^3.2.2"
