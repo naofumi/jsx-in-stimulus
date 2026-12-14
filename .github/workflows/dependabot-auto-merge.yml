@@ -2,9 +2,10 @@ name: Dependabot auto-merge
 
 # This repo has no ruleset or branch protection on main, so native auto-merge
 # would merge as soon as it is armed. Wait until the CI workflow succeeds on a
-# Dependabot branch, then squash-merge. Pull requests that are not from
-# Dependabot are never merged. push/workflow_dispatch re-scan open Dependabot
-# PRs after main moves.
+# Dependabot branch, then squash-merge. Behind is allowed (no up-to-date rule);
+# when `gh pr merge` still refuses a behind PR, fall back to the merge API.
+# Pull requests that are not from Dependabot are never merged.
+# push/workflow_dispatch re-scan open Dependabot PRs after main moves.
 
 on:
   workflow_run:
@@ -102,6 +103,20 @@ jobs:
                   state=$(gh pr view "$number" --repo "$REPO" --json state --jq .state || echo "UNKNOWN")
                   if [ "$state" = "MERGED" ]; then
                     echo "#$number is already merged"
+                  elif printf '%s\n' "$output" | grep -Eqi 'not up to date with the base branch'; then
+                    # gh refuses behind PRs even when the repo does not require
+                    # an up-to-date head. The merge API still allows it.
+                    echo "#$number is behind main; merging via API"
+                    if api_out=$(gh api --method PUT "repos/$REPO/pulls/$number/merge" \
+                      -f merge_method=squash \
+                      -f sha="$sha" 2>&1); then
+                      printf '%s\n' "$api_out"
+                      merged_any=1
+                    else
+                      printf '%s\n' "$api_out" >&2
+                      echo "#$number failed to merge" >&2
+                      failed=1
+                    fi
                   else
                     echo "#$number failed to merge" >&2
                     failed=1
